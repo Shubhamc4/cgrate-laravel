@@ -19,12 +19,11 @@ final readonly class CashDeposit
     /**
      * Create a new event instance.
      *
-     * @param  \CGrate\Php\DTOs\CashDepositResponseDTO  $response  The cash deposit response from CGrate API
+     * @param  CashDepositResponseDTO  $response  The cash deposit response from CGrate API
      * @param  array  $cashDepositData  The original cash deposit request data
      */
     public function __construct(
         public CashDepositResponseDTO $response,
         public array $cashDepositData,
-    ) {
-    }
+    ) {}
 }

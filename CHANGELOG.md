@@ -2,6 +2,18 @@
 
 All notable changes to `cgrate-laravel` will be documented in this file.
 
+## 2.0.3 - 2026-04-10
+
+### Fixed
+- Removed `ReversePaymentResponseDTOTest` — the `ReversePaymentResponseDTO` class was removed in v2.0.2 and the test was causing a class-not-found failure
+
+### Changed
+- Removed `cache_wsdl` and `trace` from the published `config/cgrate.php` options — these are now driven automatically by `CGrateConfig::getDefaultOptions()` based on `test_mode`, so production gets `WSDL_CACHE_DISK` and test mode gets `WSDL_CACHE_NONE`
+- Updated `CGrate` facade `@method` docblock for `getAvailableCashDepositIssuers()` return type from `array` to `string[]`
+
+### Requires
+- `shubhamc4/cgrate-php` >= 2.0.3
+
 ## 2.0.2 - 2025-07-16
 
 - Added getAvailableCashDepositIssuers method to the list of all the valid cash deposit issuer
