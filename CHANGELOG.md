@@ -2,7 +2,7 @@
 
 All notable changes to `cgrate-laravel` will be documented in this file.
 
-## Unreleased
+## 2.2.0 - 2026-12-30
 
 ### Changed
 - Requires Laravel 11 or higher in `composer.json`, as the README already said. Projects on Laravel 10 stay on 2.1.0
