@@ -8,6 +8,7 @@ use CGrate\Laravel\Console\Commands\CheckAccountBalance;
 use CGrate\Php\Config\CGrateConfig;
 use CGrate\Php\Contracts\CGrateServiceInterface;
 use CGrate\Php\Services\CGrateService;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\ServiceProvider;
 
@@ -40,6 +41,13 @@ final class CGrateServiceProvider extends ServiceProvider
                 'timeout' => $timeout,
                 'options' => $config['options'],
             ]);
+        });
+
+        // Replacing the interface, as CGrate::swap() does, cuts its link to the name 'CGrate'. Replace that too and link
+        // them again, so a fake is used everywhere. This must come before alias(), or it would create the service now
+        $this->app->rebinding(CGrateServiceInterface::class, function (Application $app, CGrateServiceInterface $service): void {
+            $app->instance('CGrate', $service);
+            $app->alias('CGrate', CGrateServiceInterface::class);
         });
 
         $this->app->alias('CGrate', CGrateServiceInterface::class);

@@ -251,7 +251,7 @@ This command will check your account balance and display it in the console.
 
 ## Testing
 
-Replace the service by a fake, and no test reaches CGrate. The facade and the injected `CGrateServiceInterface` both use it:
+Replace the service by a fake, and no test reaches CGrate. The facade, the injected `CGrateServiceInterface` and `app('CGrate')` all use it:
 
 ```php
 use CGrate\Laravel\Facades\CGrate;

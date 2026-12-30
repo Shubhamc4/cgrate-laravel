@@ -20,20 +20,37 @@ it('gives the same service for the interface and the facade', function (): void 
         ->and(CGrate::getFacadeRoot())->toBe(app('CGrate'));
 });
 
-it('uses a fake everywhere, also when the facade was used before', function (string $how): void {
-    CGrate::getFacadeRoot();
-    app(CGrateServiceInterface::class);
+it('uses the last fake everywhere', function (string $first, string $second, bool $usedBefore): void {
+    if ($usedBefore) {
+        CGrate::getFacadeRoot();
+    }
 
-    $fake = Mockery::mock(CGrateServiceInterface::class);
-    match ($how) {
-        'swap' => CGrate::swap($fake),
-        'name' => app()->instance('CGrate', $fake),
-        'interface' => app()->instance(CGrateServiceInterface::class, $fake),
-    };
+    foreach ([$first, $second] as $how) {
+        $fake = Mockery::mock(CGrateServiceInterface::class);
+        match ($how) {
+            'swap' => CGrate::swap($fake),
+            'name' => app()->instance('CGrate', $fake),
+            'interface' => app()->instance(CGrateServiceInterface::class, $fake),
+        };
 
-    expect(CGrate::getFacadeRoot())->toBe($fake)
-        ->and(app(CGrateServiceInterface::class))->toBe($fake);
-})->with(['swap', 'name', 'interface']);
+        expect(CGrate::getFacadeRoot())->toBe($fake)
+            ->and(app(CGrateServiceInterface::class))->toBe($fake)
+            ->and(app('CGrate'))->toBe($fake);
+    }
+})->with(['swap', 'name', 'interface'])->with(['swap', 'name', 'interface'])->with([false, true]);
+
+it('keeps one mock when the facade is given several expectations', function (): void {
+    CGrate::swap(Mockery::mock(CGrateServiceInterface::class));
+    CGrate::shouldReceive('generateTransactionReference')->once()->andReturn('CG-1');
+    CGrate::shouldReceive('getCustomerIssuerName')->once()->andReturn('Airtel');
+
+    expect(CGrate::generateTransactionReference())->toBe('CG-1')
+        ->and(app('CGrate')->getCustomerIssuerName('260970000000'))->toBe('Airtel');
+});
+
+it('does not create the service before it is used', function (): void {
+    expect(app()->resolved('CGrate'))->toBeFalse();
+});
 
 it('accepts a valid configuration', function (string $key, mixed $value): void {
     config()->set("cgrate.{$key}", $value);

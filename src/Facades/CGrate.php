@@ -35,17 +35,20 @@ use Illuminate\Support\Facades\Facade;
 final class CGrate extends Facade
 {
     /**
-     * Ask the container each time, so a fake is also used when the facade was used before.
-     *
-     * @var bool
-     */
-    protected static $cached = false;
-
-    /**
      * Get the registered name of the component.
      */
     protected static function getFacadeAccessor(): string
     {
         return CGrateServiceInterface::class;
+    }
+
+    /**
+     * Ask the container each time, so the facade also uses a fake that was put there after the facade was used or swapped.
+     *
+     * @param  string  $name
+     */
+    protected static function resolveFacadeInstance($name): mixed
+    {
+        return self::$app ? self::$app[$name] : parent::resolveFacadeInstance($name);
     }
 }
