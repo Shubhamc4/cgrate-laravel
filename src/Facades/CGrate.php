@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CGrate\Laravel\Facades;
 
+use CGrate\Php\Contracts\CGrateServiceInterface;
 use CGrate\Php\Services\CGrateService;
 use Illuminate\Support\Facades\Facade;
 
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Facade;
  * Facade for interacting with the CGrate payment service.
  *
  * This facade provides a simple interface to interact with the CGrate payment gateway.
- * It handles payment processing, payment status check, payment reversal, and account balance queries.
+ * It handles payment processing, payment status check, cash deposits, and account balance queries.
  *
  * @method  static  \CGrate\Php\DTOs\BalanceResponseDTO
  * getAccountBalance()  Get the account balance from CGrate
@@ -34,10 +35,17 @@ use Illuminate\Support\Facades\Facade;
 final class CGrate extends Facade
 {
     /**
+     * Ask the container each time, so a fake is also used when the facade was used before.
+     *
+     * @var bool
+     */
+    protected static $cached = false;
+
+    /**
      * Get the registered name of the component.
      */
     protected static function getFacadeAccessor(): string
     {
-        return 'CGrate';
+        return CGrateServiceInterface::class;
     }
 }

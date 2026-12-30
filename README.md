@@ -15,16 +15,17 @@ A Laravel package for integrating with the CGrate payment service to process mob
 - [Available Soap Methods](#available-soap-methods)
 - [Available Static Helper Methods](#available-static-helper-methods)
 - [Usage](#usage)
-  - [Check Account Balance](#check-account-balance)
+  - [Check Account Balance](#getting-account-balance)
   - [Get Available Cash Deposit Issuers](#get-available-cash-deposit-issuers)
-  - [Process Customer Payment](#process-customer-payment)
+  - [Process Customer Payment](#processing-a-payment)
   - [Query Customer Payment](#query-customer-payment)
   - [Process Cash Deposit](#process-cash-deposit)
-  - [Generate Transaction Reference](#generate-transaction-reference)
-  - [Get Customer Account Issuer Name](#get-customer-issuer-name)
+  - [Generate Transaction Reference](https://github.com/Shubhamc4/cgrate-php#generate-transaction-reference)
+  - [Get Customer Account Issuer Name](https://github.com/Shubhamc4/cgrate-php#get-customer-account-issuer-name)
 - [Events](#events)
 - [Data Transfer Objects](#data-transfer-objects)
 - [Artisan Commands](#artisan-commands)
+- [Testing](#testing)
 - [Core PHP Package](#core-php-package)
 - [Changelog](#changelog)
 - [Credits](#credits)
@@ -36,8 +37,10 @@ A Laravel package for integrating with the CGrate payment service to process mob
 
 - Process payments from mobile money accounts
 - Check account balances in real-time
-- Verify transaction status
-- Reverse/refund payments when necessary
+- Query the status of a payment
+- Make cash deposits to mobile money accounts
+
+Reversing a payment is not supported by this package.
 
 The service operates via a SOAP API that requires WS-Security authentication. CGrate is widely used for integrating with local payment systems in Zambia, making it easier for businesses to accept mobile payments from customers.
 
@@ -83,8 +86,11 @@ CGRATE_USERNAME=your_username           # Your CGrate account username
 CGRATE_PASSWORD=your_password           # Your CGrate account password
 
 # Optional variables (with defaults)
-CGRATE_TEST_MODE=true                   # Set to false for production
+CGRATE_TEST_MODE=true                   # Default false, which is production
+CGRATE_TIMEOUT=60                       # Seconds to wait for an answer, default is that of PHP
 ```
+
+A payment waits while the customer enters a PIN on the phone, so do not make the timeout too short. It must be a whole number of seconds, and `test_mode` must be `true` or `false`. Any other value is refused with a `ValidationException`.
 
 ## Available Soap Methods
 
@@ -94,7 +100,7 @@ CGRATE_TEST_MODE=true                   # Set to false for production
 | `getAvailableCashDepositIssuers()`                   | Get Available Cash Deposit Issuers     |
 | `processCustomerPayment(PaymentRequestDTO $payment)` | Process a new customer payment         |
 | `queryCustomerPayment(string $transactionReference)` | Check the status of a customer payment |
-| `processCashDeposit(string $paymentReference)`       | Process Cash Deposit                   |
+| `processCashDeposit(CashDepositRequestDTO $cashDeposit)` | Make a cash deposit                |
 
 ## Available Static Helper Methods
 
@@ -114,11 +120,7 @@ use CGrate\Laravel\Facades\CGrate;
 try {
     $response = CGrate::getAccountBalance();
 
-    if ($response->isSuccessful()) {
-        echo 'Account Balance: ' . $response->balance;
-    } else {
-        echo 'Error: ' . $response->responseMessage;
-    }
+    echo 'Account Balance: ' . $response->displayBalance();
 } catch (\CGrate\Php\Exceptions\CGrateException $e) {
     echo 'API Error: ' . $e->getMessage();
 }
@@ -139,59 +141,51 @@ try {
 
 ### Processing a Payment
 
+Save the reference before you send the payment, so you can query it if the answer never arrives.
+
 ```php
-use CGrate\Php\DTOs\PaymentRequestDTO;
+use CGrate\Laravel\Events\PaymentFailed;
+use CGrate\Laravel\Events\PaymentProcessed;
 use CGrate\Laravel\Facades\CGrate;
+use CGrate\Php\DTOs\PaymentRequestDTO;
+use CGrate\Php\Enums\PaymentOutcome;
+use CGrate\Php\Exceptions\CGrateException;
 
-// Create a payment request
-$payment = new PaymentRequestDTO(
-    transactionAmount: 10.50,
-    customerMobile: '260970000000', // Zambian mobile number format (without the + sign)
-    paymentReference: 'INVOICE-123'
-);
-
-// Or use the factory method for convenience
 $payment = PaymentRequestDTO::create(
-    transactionAmount: 10.50,
-    customerMobile: '260970000000',
-    paymentReference: 'INVOICE-123'
+    transactionAmount: 10.50, // At most 2 decimals
+    customerMobile: '260970000000', // Zambian mobile number format (without the + sign)
+    paymentReference: CGrate::generateTransactionReference('INVOICE')
 );
 
-// Process the payment
+$exception = null;
+
 try {
     $response = CGrate::processCustomerPayment($payment);
+    $outcome = $response->getOutcome();
+} catch (CGrateException $exception) {
+    $outcome = $exception->getOutcome();
+}
 
-    if ($response->isSuccessful()) {
-        echo 'Payment successful! Payment ID: ' . $response->paymentID;
-    } else {
-        echo 'Payment failed: ' . $response->responseMessage;
-    }
-} catch (\CGrate\Php\Exceptions\ValidationException $e) {
-    echo 'Validation Error: ' . $e->getMessage();
-    foreach ($e->errors() as $field => $errors) {
-        echo "\n- {$field}: " . implode(', ', $errors);
-    }
-} catch (\CGrate\Php\Exceptions\CGrateException $e) {
-    echo 'API Error: ' . $e->getMessage();
+if ($outcome === PaymentOutcome::PAID) {
+    PaymentProcessed::dispatch($response, $payment->toArray());
+} elseif ($outcome->isNoMoneyMoved()) {
+    PaymentFailed::dispatch($payment, $exception->getMessage(), null, $exception);
+} else {
+    // Not clear yet: the customer may have paid. Query the reference later, never send the payment again
 }
 ```
+
+What each outcome means is described in the [cgrate-php README](https://github.com/Shubhamc4/cgrate-php#errors-and-payment-outcomes).
 
 ### Query Customer Payment
 
 ```php
 use CGrate\Laravel\Facades\CGrate;
 
-// Query transaction status
 try {
-    $response = CGrate::queryCustomerPayment('INVOICE-123');
-
-    if ($response->isSuccessful()) {
-        echo 'Transaction reference: ' . $response->transactionReference;
-    } else {
-        echo 'Status query failed: ' . $response->responseMessage;
-    }
+    $outcome = CGrate::queryCustomerPayment('YOUR-REFERENCE')->getOutcome();
 } catch (\CGrate\Php\Exceptions\CGrateException $e) {
-    echo 'API Error: ' . $e->getMessage();
+    $outcome = $e->getOutcome();
 }
 ```
 
@@ -204,31 +198,19 @@ use CGrate\Laravel\Facades\CGrate;
 $customerAccount = '260970000000';  // Customer account number
 
 // Create a cash deposit request
-$cashDeposit = new CashDepositRequestDTO(
-    transactionAmount: 10.50,
-    customerAccount: $customerAccount,
-    issuerName: CGrate::getCustomerIssuerName($customerAccount),
-    depositorReference: 'INVOICE-123'
-);
-
-// Or use the factory method for convenience
 $cashDeposit = CashDepositRequestDTO::create(
     transactionAmount: 10.50,
     customerAccount: $customerAccount,
     issuerName: CGrate::getCustomerIssuerName($customerAccount),
-    depositorReference: 'INVOICE-123'
+    depositorReference: CGrate::generateTransactionReference('CD')
 );
 
 try {
     $response = CGrate::processCashDeposit($cashDeposit);
 
-    if ($response->isSuccessful()) {
-        echo "Depositor reference: " . $response->depositorReference;
-    } else {
-        echo "Cash deposit failed: " . $response->responseMessage;
-    }
+    echo "Depositor reference: " . $response->depositorReference . ", outcome: " . $response->getOutcome()->value;
 } catch (\CGrate\Php\Exceptions\CGrateException $e) {
-    echo "Exception: " . $e->getMessage();
+    echo "Exception: " . $e->getMessage() . ", outcome: " . $e->getOutcome()->value;
 }
 ```
 
@@ -239,8 +221,8 @@ The package includes following events that you can dispatch and listen for in yo
 | Event              | Description                                     | Properties                                                                                                                           |
 | ------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `PaymentProcessed` | Dispatch this when a payment is successful      | `response` (PaymentResponseDTO), `paymentData` (array)                                                                               |
-| `PaymentFailed`    | Dispatch this when a payment fails              | `request` (PaymentRequestDTO), `errorMessage` (string), `responseCode` (ResponseCode or null), `exception` (CGrateException or null) |
-| `CashDeposit`      | Dispatch this when a cash deposit is successful | `response` (CashDepositResponse), `cashDepositData` (array)                                                                          |
+| `PaymentFailed`    | Dispatch this when a payment fails and no money was moved | `request` (PaymentRequestDTO), `errorMessage` (string), `responseCode` (ResponseCode or null), `exception` (CGrateException or null) |
+| `CashDeposit`      | Dispatch this when a cash deposit is successful | `response` (CashDepositResponseDTO), `cashDepositData` (array)                                                                          |
 
 ## Data Transfer Objects
 
@@ -249,12 +231,13 @@ The package uses DTOs to handle API requests and responses:
 ### Request DTOs
 
 - `PaymentRequestDTO`: Contains payment request data (transactionAmount, customerMobile, paymentReference)
+- `CashDepositRequestDTO`: Contains cash deposit request data (transactionAmount, customerAccount, issuerName, depositorReference)
 
 ### Response DTOs
 
 - `BalanceResponseDTO`: Contains account balance information
 - `PaymentResponseDTO`: Contains payment response information
-- `CashDepositResponse`: Contains payment reversal response information
+- `CashDepositResponseDTO`: Contains cash deposit response information
 
 ## Artisan Commands
 
@@ -265,6 +248,20 @@ php artisan cgrate:balance
 ```
 
 This command will check your account balance and display it in the console.
+
+## Testing
+
+Replace the service by a fake, and no test reaches CGrate. The facade and the injected `CGrateServiceInterface` both use it:
+
+```php
+use CGrate\Laravel\Facades\CGrate;
+use CGrate\Php\Contracts\CGrateServiceInterface;
+
+$fake = Mockery::mock(CGrateServiceInterface::class);
+$fake->shouldReceive('processCustomerPayment')->andReturn($response);
+
+CGrate::swap($fake);
+```
 
 ## Core PHP Package
 

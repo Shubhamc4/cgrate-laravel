@@ -12,6 +12,8 @@ use Illuminate\Queue\SerializesModels;
 
 /**
  * Event triggered when a payment fails.
+ *
+ * Dispatch it only when no money was moved, so when the outcome of the exception says isNoMoneyMoved().
  */
 final readonly class PaymentFailed
 {

@@ -43,5 +43,9 @@ abstract class TestCase extends Orchestra
         $app['config']->set('cgrate.username', 'test_username');
         $app['config']->set('cgrate.password', 'test_password');
         $app['config']->set('cgrate.test_mode', true);
+
+        // Nothing listens here, so no test can reach the real service
+        $app['config']->set('cgrate.options.proxy_host', '127.0.0.1');
+        $app['config']->set('cgrate.options.proxy_port', 1);
     }
 }

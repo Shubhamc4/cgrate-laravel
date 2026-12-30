@@ -2,6 +2,22 @@
 
 All notable changes to `cgrate-laravel` will be documented in this file.
 
+## 2.1.0 - 2026-12-30
+
+### Added
+- `timeout` in `config/cgrate.php`, set with `CGRATE_TIMEOUT`: how many seconds to wait for an answer
+- The service can be injected as `CGrate\Php\Contracts\CGrateServiceInterface`, and replaced by a fake in tests
+
+### Fixed
+- Missing credentials and other wrong configuration values caused a `TypeError`. They are now a `ValidationException`, which `cgrate:balance` reports
+- The facade kept the first service it used, so a test that replaced the service later could still reach CGrate
+- The README said that payments can be reversed, which the package does not support
+
+### Changed
+- Requires `shubhamc4/cgrate-php` 2.1, which no longer reads an unclear answer as paid, and tells with `getOutcome()` whether money may have been moved. Read its [upgrade notes](https://github.com/shubhamc4/cgrate-php/blob/main/CHANGELOG.md)
+- The service connects at the first request, no longer when it is resolved
+- The specification and tests are no longer part of the Composer download
+
 ## 2.0.3 - 2026-04-10
 
 ### Fixed
