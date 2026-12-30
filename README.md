@@ -263,6 +263,8 @@ $fake->shouldReceive('processCustomerPayment')->andReturn($response);
 CGrate::swap($fake);
 ```
 
+`CGrate::shouldReceive('processCustomerPayment')->andReturn($response)` does the same in one line. The static helper methods keep working with a fake.
+
 ## Core PHP Package
 
 This Laravel package is a wrapper around the [cgrate-php](https://github.com/Shubhamc4/cgrate-php) core package. The core package handles all the low-level SOAP API interactions, request validation, and response parsing.

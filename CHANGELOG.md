@@ -8,8 +8,13 @@ All notable changes to `cgrate-laravel` will be documented in this file.
 - Requires Laravel 11 or higher in `composer.json`, as the README already said. Projects on Laravel 10 stay on 2.1.0
 
 ### Fixed
-- After `CGrate::swap()`, `app('CGrate')` still gave the real service, so a test that used it could reach CGrate
+- `PaymentFailed` with an exception could not be queued when PHP keeps arguments in traces (`zend.exception_ignore_args` is off). They are now left out of the queue
+- After the service was replaced through `CGrate::swap()` or the interface, `app('CGrate')` still gave the real service, so a test that used it could reach CGrate
 - After `CGrate::swap()`, the facade ignored a fake that was put in the container later
+- `CGrate::shouldReceive()` and `CGrate::spy()` failed, because the service is final
+- `CGrate::generateTransactionReference()` and `CGrate::getCustomerIssuerName()` failed when the service was a fake
+- `cgrate:balance` now also shows why a connection failed
+- A configuration without `test_mode` is refused with a `ValidationException`, no longer with a PHP error
 
 ## 2.1.0 - 2026-12-30
 

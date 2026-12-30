@@ -7,6 +7,7 @@ namespace CGrate\Laravel\Facades;
 use CGrate\Php\Contracts\CGrateServiceInterface;
 use CGrate\Php\Services\CGrateService;
 use Illuminate\Support\Facades\Facade;
+use Mockery\LegacyMockInterface;
 
 /**
  * Facade for interacting with the CGrate payment service.
@@ -25,15 +26,40 @@ use Illuminate\Support\Facades\Facade;
  * @method  static  \CGrate\Php\DTOs\CashDepositResponseDTO
  * processCashDeposit(\CGrate\Php\DTOs\CashDepositRequestDTO $cashDeposit)
  * Cash deposit to a customer account
- * @method static string generateTransactionReference(string $prefix = 'CG')
- *                                                                           Generate a unique transaction reference
- * @method static string getCustomerIssuerName(string $customerAccount)
- *                                                                      Determines the issuer name for a 543 payment service based on the customer's contact number
  *
  * @see CGrateService
  */
 final class CGrate extends Facade
 {
+    /**
+     * Generate a unique transaction reference.
+     */
+    public static function generateTransactionReference(string $prefix = 'CG'): string
+    {
+        return self::callHelper('generateTransactionReference', $prefix);
+    }
+
+    /**
+     * Determines the issuer name for a 543 payment service based on the customer's contact number.
+     */
+    public static function getCustomerIssuerName(string $customerAccount): string
+    {
+        return self::callHelper('getCustomerIssuerName', $customerAccount);
+    }
+
+    /**
+     * These helpers are not part of the interface, so a fake can be without them. Then use the real ones, which only
+     * work with text and never contact CGrate.
+     */
+    private static function callHelper(string $method, string $argument): string
+    {
+        $service = self::getFacadeRoot();
+        $isFaked = method_exists($service, $method)
+            || ($service instanceof LegacyMockInterface && $service->mockery_getExpectationsFor($method) !== null);
+
+        return $isFaked ? $service->{$method}($argument) : CGrateService::{$method}($argument);
+    }
+
     /**
      * Get the registered name of the component.
      */
@@ -50,5 +76,13 @@ final class CGrate extends Facade
     protected static function resolveFacadeInstance($name): mixed
     {
         return self::$app ? self::$app[$name] : parent::resolveFacadeInstance($name);
+    }
+
+    /**
+     * Mock the interface, because the service itself is final.
+     */
+    protected static function getMockableClass(): string
+    {
+        return CGrateServiceInterface::class;
     }
 }

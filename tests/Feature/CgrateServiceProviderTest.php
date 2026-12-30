@@ -39,6 +39,75 @@ it('uses the last fake everywhere', function (string $first, string $second, boo
     }
 })->with(['swap', 'name', 'interface'])->with(['swap', 'name', 'interface'])->with([false, true]);
 
+it('uses a fake that is bound to the interface or the name', function (string $abstract, string $method, bool $usedBefore, string $first): void {
+    if ($usedBefore) {
+        app(CGrateServiceInterface::class);
+    }
+
+    $fake = Mockery::mock(CGrateServiceInterface::class);
+    app()->{$method}($abstract, fn () => $fake);
+
+    $services = [
+        'facade' => fn () => CGrate::getFacadeRoot(),
+        'interface' => fn () => app(CGrateServiceInterface::class),
+        'name' => fn () => app('CGrate'),
+    ];
+
+    expect($services[$first]())->toBe($fake);
+
+    foreach ($services as $service) {
+        expect($service())->toBe($fake);
+    }
+})->with([CGrateServiceInterface::class, 'CGrate'])->with(['bind', 'singleton'])->with([false, true])->with(['facade', 'interface', 'name']);
+
+it('lets an application wrap the service once', function (string $first): void {
+    app()->bind(CGrateServiceInterface::class, function () {
+        $wrapper = Mockery::mock(CGrateServiceInterface::class);
+        $wrapper->wrapped = app('CGrate');
+
+        return $wrapper;
+    });
+
+    $wrapper = app($first);
+
+    expect($wrapper->wrapped)->toBeInstanceOf(CGrateService::class)
+        ->and(app('CGrate'))->toBe($wrapper)
+        ->and(app(CGrateServiceInterface::class))->toBe($wrapper);
+})->with([CGrateServiceInterface::class, 'CGrate']);
+
+it('can be mocked through the facade', function (): void {
+    CGrate::shouldReceive('getAvailableCashDepositIssuers')->once()->andReturn(['Airtel']);
+
+    expect(app(CGrateServiceInterface::class)->getAvailableCashDepositIssuers())->toBe(['Airtel']);
+});
+
+it('can be spied on through the facade', function (): void {
+    $spy = CGrate::spy();
+
+    expect(app('CGrate'))->toBe($spy);
+});
+
+it('still makes references and finds issuers when the service is a fake', function (): void {
+    CGrate::swap(Mockery::mock(CGrateServiceInterface::class));
+
+    expect(CGrate::generateTransactionReference('INVOICE'))->toStartWith('INVOICE-')
+        ->and(CGrate::getCustomerIssuerName('260970000000'))->toBe(CGrateService::getCustomerIssuerName('260970000000'));
+
+    CGrate::shouldReceive('generateTransactionReference')->once()->with('INVOICE')->andReturn('INVOICE-1');
+
+    expect(CGrate::generateTransactionReference('INVOICE'))->toBe('INVOICE-1');
+});
+
+it('refuses a configuration without test mode, and needs no options', function (): void {
+    config()->set('cgrate', ['username' => 'user', 'password' => 'secret']);
+
+    expect(fn () => app('CGrate'))->toThrow(ValidationException::class);
+
+    config()->set('cgrate.test_mode', true);
+
+    expect(app('CGrate'))->toBeInstanceOf(CGrateService::class);
+});
+
 it('keeps one mock when the facade is given several expectations', function (): void {
     CGrate::swap(Mockery::mock(CGrateServiceInterface::class));
     CGrate::shouldReceive('generateTransactionReference')->once()->andReturn('CG-1');

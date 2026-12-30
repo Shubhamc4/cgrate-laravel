@@ -79,6 +79,10 @@ class CheckAccountBalance extends Command
         } catch (ConnectionException $e) {
             error('Connection Error: '.$e->getMessage());
 
+            if ($e->getPrevious() !== null) {
+                note('Cause: '.$e->getPrevious()->getMessage());
+            }
+
             return self::FAILURE;
         } catch (InvalidResponseException $e) {
             error('Invalid Response: '.$e->getMessage());
